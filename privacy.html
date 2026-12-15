@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>プライバシーポリシー | Clambon Playground</title>
+    <meta name="description" content="Clambon PlaygroundのGoogleログイン、AIへの送信情報、利用回数の記録とブラウザ内保存について説明します。">
+    <link rel="icon" type="image/png" href="./assets/clambon-icon.png">
+    <link rel="stylesheet" href="./policy.css">
+  </head>
+  <body>
+    <header><a href="./index.html">Clambon Playground</a><nav aria-label="ページ移動"><a href="./playground.html">Playground</a><a href="./terms.html">利用規約</a></nav></header>
+    <main>
+      <p class="eyebrow">PRIVACY</p>
+      <h1>プライバシーポリシー</h1>
+      <p>Clambon Playgroundの運営者（以下「運営者」）は、プログラミング学習サービスの提供にあたり、次のように情報を取り扱います。GoogleログインはAI相談機能に使用します。コードの編集・実行などはログインせずに利用できます。</p>
+
+      <h2>1. Googleログインで取り扱う情報</h2>
+      <p>GoogleとAmazon Cognitoを通じて、アカウントの識別情報とメールアドレスなど、ログイン時に許可された基本情報を取り扱います。ログイン状態の確認、画面へのメールアドレス表示、利用回数の管理、不正利用の防止に使用します。Googleのパスワードを本サービスが受け取ることはありません。</p>
+      <p>Amazon Cognitoには利用者のアカウント情報が保存されます。ブラウザでは、ログイン用のアクセストークンと有効期限、表示用メールアドレスをセッションストレージに保存します。</p>
+
+      <h2>2. AIに送信する情報</h2>
+      <p>「送信」を押すと、現在入力した質問と、「コードを添付」がオンの場合はエディター内のコードを、Amazon Web Services（AWS）のAPI Gateway、Lambda、Bedrock AgentCore、Amazon Bedrockを通じて処理します。AIモデルはAmazon Nova Liteです。回答を生成して画面に表示するために使用します。</p>
+      <p>アプリケーションは過去の会話やGoogleアカウントのメールアドレスをモデルへの質問に追加しません。現在の質問・コードに書かれた情報はそのまま送られるため、パスワード、APIキー、他人の個人情報、公開できないコードなどは入力しないでください。接続テストは空のリクエストによる確認で、質問・コードを送信せず、AIモデルを呼び出しません。</p>
+
+      <h2>3. 利用回数の記録</h2>
+      <p>日次上限を管理するため、AWSのDynamoDBに日付、利用回数、有効期限、Cognitoの利用者識別子をSHA-256でハッシュ化した値を保存します。このハッシュは利用者の識別に使う値であり、完全な匿名情報ではありません。カウンターにメールアドレス、質問本文、コードは保存しません。</p>
+      <p>利用枠は日本時間の午前0時に切り替わります。日別カウンターは対象日の翌日午前0時から7日後を有効期限として設定し、TTLによって順次削除します。実際の削除には遅れが生じる場合があります。</p>
+
+      <h2>4. ブラウザ内に保存する情報</h2>
+      <p>プロジェクト名、作業中のコード、学習進捗、表示設定、拡張機能の設定などを、機能に応じてブラウザのローカルストレージやセッションストレージに保存します。ログイン・ログアウト時の画面移動では、入力内容を復元するための一時データを保存します。</p>
+      <p>ブラウザのサイトデータ削除によって、ブラウザ内の情報を削除できます。学習進捗や未保存の作業も消えるため、必要なプロジェクトは先にファイルへ保存してください。ブラウザのデータ削除だけでは、Cognitoのアカウント情報やサーバー上の利用回数は削除されません。</p>
+
+      <h2>5. 外部サービスと技術情報</h2>
+      <p>サイトの配信にはGitHub Pages、認証にはGoogleとAmazon Cognito、AI機能と利用回数管理にはAWSを使用します。通信に必要なIPアドレス、アクセス日時、処理結果やエラーなどの技術情報が、サービス提供事業者や運用ログに記録されることがあります。各事業者での処理・保存は、それぞれの規約、プライバシーポリシー、運用設定に従います。</p>
+      <p>本サービスは、Googleログインで得た情報を広告の配信や販売のために使用しません。利用者が追加する外部拡張機能や外部サイトの情報の取り扱いは、それぞれの提供者の説明も確認してください。</p>
+      <ul>
+        <li><a href="https://policies.google.com/privacy">Googleプライバシーポリシー</a></li>
+        <li><a href="https://aws.amazon.com/privacy/">AWSプライバシー通知</a></li>
+        <li><a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHubプライバシー声明</a></li>
+      </ul>
+
+      <h2>6. 削除の相談・お問い合わせ</h2>
+      <p id="privacyContact">アカウント情報の削除や情報の取り扱いについては、Clambon Playground運営窓口（<a href="mailto:chishikikun.1027@gmail.com">chishikikun.1027@gmail.com</a>）へご連絡ください。本人確認のうえ、対応方法をご案内します。お問い合わせの本文にパスワードやアクセストークンを記載しないでください。</p>
+
+      <h2>7. ポリシーの変更</h2>
+      <p>機能や情報の取り扱いを変更する場合は、このページを更新します。利用者に影響する重要な変更は、サイト上でお知らせします。</p>
+    </main>
+    <footer><a href="./index.html">ホーム</a><a href="./terms.html">利用規約</a></footer>
+  </body>
+</html>
