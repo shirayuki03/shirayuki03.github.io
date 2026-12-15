@@ -15,7 +15,7 @@ class Node {
   set innerHTML(_) { throw Error('AI content must not be interpreted as HTML'); }
   trigger(type) { return this.listeners[type]?.({ preventDefault() {}, key: '' }); }
 }
-function setup() {
+function setup(savedStorage = new Map()) {
   const nodes = new Map();
   const node = selector => { if (!nodes.has(selector)) nodes.set(selector, new Node()); return nodes.get(selector); };
   const storage = new Map();
@@ -27,12 +27,13 @@ function setup() {
   const context = vm.createContext({ document: { querySelector: node, querySelectorAll: () => [], createElement: () => new Node() },
     window: { ClambonAuth: auth, ClambonLearning: { saveEditor() {} } },
     sessionStorage: { setItem: (key, value) => storage.set(key, value), getItem: key => storage.get(key) ?? null, removeItem: key => storage.delete(key) },
+    localStorage: { setItem: (key, value) => savedStorage.set(key, value), getItem: key => savedStorage.get(key) ?? null },
     msg: key => key, Date });
   vm.runInContext(`const aiForm = document.querySelector('#aiForm'), aiQuestion = document.querySelector('#aiQuestion'),
     aiSendButton = document.querySelector('#aiSendButton'), aiMessages = document.querySelector('#aiMessages'),
     aiStatus = document.querySelector('#aiStatus'), editor = document.querySelector('#codeEditor');
     let aiReplyPending = false, aiReplyStatus = '', aiAuthReady = true, aiAuthBusy = false, aiAuthEmail = 'test@example.com',
-    aiAuthError = '', aiConnectionMessage = ''; const aiDraftKey = 'draft';\n${ui}`, context);
+    aiAuthError = '', aiConnectionMessage = ''; const aiDraftKey = 'draft', projectNameStorageKey = 'project-name';\n${ui}`, context);
   return { node, auth, authState, calls, storage, run: code => vm.runInContext(code, context) };
 }
 test('signed-out users cannot submit, even by invoking the form handler', async () => {
@@ -119,4 +120,39 @@ test('length-limited answers show an explanation instead of silently ending', as
   env.node('#aiQuestion').value = 'Explain';
   await env.node('#aiForm').trigger('submit');
   assert.equal(env.node('#aiStatus').textContent, 'ai.answerLimited');
+});
+
+test('a fresh page restores project name even without an OAuth draft', () => {
+  const saved = new Map();
+  const before = setup(saved);
+  before.node('#projectName').value = 'My renamed project';
+  before.node('#projectName').trigger('input');
+  const after = setup(saved);
+  after.node('#projectName').value = 'Default project';
+  after.run('restoreProjectName(); restoreAiLoginDraft()');
+  assert.equal(after.node('#projectName').value, 'My renamed project');
+});
+
+test('logout and subsequent login restore the name across separate page instances', async () => {
+  const saved = new Map();
+  const before = setup(saved);
+  before.node('#projectName').value = 'Before logout';
+  await before.node('#aiLogoutButton').trigger('click');
+  const afterLogout = setup(saved);
+  // OAuth scratch storage is intentionally absent: name must have an independent fallback.
+  afterLogout.node('#projectName').value = 'Default project';
+  afterLogout.run('restoreProjectName(); restoreAiLoginDraft()');
+  assert.equal(afterLogout.node('#projectName').value, 'Before logout');
+  await afterLogout.node('#aiLoginButton').trigger('click');
+  const afterLogin = setup(saved);
+  afterLogin.run('restoreProjectName()');
+  assert.equal(afterLogin.node('#projectName').value, 'Before logout');
+});
+
+test('expired OAuth draft does not erase a saved project name', () => {
+  const saved = new Map([['project-name', JSON.stringify('Keep this name')]]);
+  const env = setup(saved);
+  env.storage.set('draft', JSON.stringify({ projectName: 'Old name', savedAt: Date.now() - 610000 }));
+  env.run('restoreProjectName(); restoreAiLoginDraft()');
+  assert.equal(env.node('#projectName').value, 'Keep this name');
 });

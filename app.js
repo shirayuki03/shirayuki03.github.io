@@ -58,6 +58,7 @@ let aiAuthEmail = "";
 let aiAuthError = "";
 let aiConnectionMessage = "";
 const aiDraftKey = "clambon.oauth.draft.v1";
+const projectNameStorageKey = "clambon.web.project-name.v1";
 const outputLineLimit = 1000;
 const extensionStorageKey = "clambon.web.extensions.v1";
 const learningModeStorageKey = "clambon.web.learning-mode.v1";
@@ -768,6 +769,7 @@ async function loadCodeFromPc(file) {
       }
     }
     document.querySelector("#projectName").value = project.name;
+    saveProjectName();
     if (learningModeEnabled) setLearningMode(false);
     editor.value = project.source;
     updateEditorPresentation();
@@ -1507,7 +1509,23 @@ function renderAiAuth() {
   updateAiSendButton();
 }
 
+function saveProjectName() {
+  try {
+    localStorage.setItem(projectNameStorageKey, JSON.stringify(document.querySelector("#projectName").value));
+  } catch (_) { /* The OAuth draft still preserves the name if local storage is blocked. */ }
+}
+
+function restoreProjectName() {
+  try {
+    const name = JSON.parse(localStorage.getItem(projectNameStorageKey) || "null");
+    if (typeof name === "string") document.querySelector("#projectName").value = name;
+  } catch (_) { /* Keep the default name if there is no readable saved name. */ }
+}
+
+document.querySelector("#projectName").addEventListener("input", saveProjectName);
+
 function saveAiLoginDraft() {
+  saveProjectName();
   window.ClambonLearning.saveEditor();
   sessionStorage.setItem(aiDraftKey, JSON.stringify({ source: editor.value, question: aiQuestion.value,
     projectName: document.querySelector("#projectName").value,
@@ -1522,6 +1540,7 @@ function restoreAiLoginDraft() {
     if (typeof draft.source === "string") editor.value = draft.source;
     if (typeof draft.question === "string") aiQuestion.value = draft.question.slice(0, 4000);
     if (typeof draft.projectName === "string") document.querySelector("#projectName").value = draft.projectName;
+    saveProjectName();
     document.querySelector("#aiAttachCode").checked = draft.attach === true;
   } catch (_) { /* Keep the existing editor when storage is unavailable. */ }
 }
@@ -1827,6 +1846,7 @@ window.ClambonLearning.restoreProduction();
 rebuildSyntaxHighlighting();
 updateEditorPresentation();
 setLearningMode(learningModeEnabled, false);
+restoreProjectName();
 restoreAiLoginDraft();
 updateEditorPresentation();
 updateAiSendButton();
@@ -1843,7 +1863,7 @@ restoreExtensions();
 
 
 editor.addEventListener("input", () => { updateEditorPresentation(); window.ClambonLearning.onEdit(); });
-window.addEventListener("pagehide", () => window.ClambonLearning.saveEditor());
+window.addEventListener("pagehide", () => { saveProjectName(); window.ClambonLearning.saveEditor(); });
 editor.addEventListener("keydown", handleEditorIndent);
 editor.addEventListener("scroll", () => {
   lineNumbers.scrollTop = editor.scrollTop;
