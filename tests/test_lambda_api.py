@@ -1,12 +1,15 @@
 """No AWS calls: handler boundary and single-invocation tests with a mocked SDK."""
 import copy
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 import importlib.util
 import io
 import json
 import os
+import threading
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 
 HAS_BOTO3 = importlib.util.find_spec("boto3") is not None
 
@@ -21,6 +24,7 @@ class LambdaTests(unittest.TestCase):
 
     def setUp(self):
         self.env = patch.dict(os.environ, {"AI_ENABLED": "true", "ALLOWED_USER_SUB": "test-owner",
+            "ACCESS_MODE": "private", "USAGE_TABLE": "", "DAILY_USER_LIMIT": "10", "DAILY_TOTAL_LIMIT": "100",
             "AGENT_RUNTIME_ARN": "arn:aws:bedrock-agentcore:ap-northeast-1:106452922849:runtime/clambon_ai_agent-test123"})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -115,6 +119,105 @@ class LambdaTests(unittest.TestCase):
             self.client.invoke_agent_runtime.return_value = {"response": stream, "statusCode": 200, "contentType": "application/json"}
             self.assertEqual(self.run_handler()[0], 502)
             self.assertTrue(stream.closed)
+
+    def enable_usage(self):
+        from botocore.exceptions import ClientError
+        os.environ["USAGE_TABLE"] = "clambon-ai-usage"
+        self.counts = {}
+        self.lock = threading.Lock()
+        self.database = MagicMock()
+
+        def transaction(**kwargs):
+            updates = [item["Update"] for item in kwargs["TransactItems"]]
+            with self.lock:
+                failed = [self.counts.get(update["Key"]["pk"]["S"], 0) >= int(update["ExpressionAttributeValues"][":limit"]["N"]) for update in updates]
+                if any(failed):
+                    raise ClientError({"Error": {"Code": "TransactionCanceledException"},
+                        "CancellationReasons": [{"Code": "ConditionalCheckFailed" if bad else "None"} for bad in failed]}, "TransactWriteItems")
+                for update in updates:
+                    key = update["Key"]["pk"]["S"]
+                    self.counts[key] = self.counts.get(key, 0) + 1
+        self.database.transact_write_items.side_effect = transaction
+        self.factory.side_effect = lambda service, **_: self.database if service == "dynamodb" else self.client
+
+    def test_user_limit_blocks_before_agent_without_spending_global_slot(self):
+        self.enable_usage()
+        os.environ["DAILY_USER_LIMIT"] = "1"
+        self.success()
+        self.assertEqual(self.run_handler()[0], 200)
+        status, result = self.run_handler()
+        self.assertEqual(status, 429)
+        self.assertEqual(result["error"], "daily_user_limit")
+        self.assertTrue(result["reset_at"].endswith("T00:00:00+09:00"))
+        self.assertEqual(sorted(self.counts.values()), [1, 1])
+        self.client.invoke_agent_runtime.assert_called_once()
+
+    def test_global_limit_applies_across_public_users(self):
+        self.enable_usage()
+        os.environ.update(ACCESS_MODE="public", DAILY_USER_LIMIT="1", DAILY_TOTAL_LIMIT="1")
+        self.success()
+        self.assertEqual(self.run_handler()[0], 200)
+        self.event["requestContext"]["authorizer"]["jwt"]["claims"]["sub"] = "another-user"
+        status, result = self.run_handler()
+        self.assertEqual(status, 429)
+        self.assertEqual(result["error"], "daily_global_limit")
+        self.assertEqual(len(self.counts), 2)
+        self.client.invoke_agent_runtime.assert_called_once()
+
+    def test_public_mode_requires_valid_counter_config(self):
+        os.environ["ACCESS_MODE"] = "public"
+        self.assertEqual(self.run_handler()[0], 503)
+        os.environ["USAGE_TABLE"] = "clambon-ai-usage"
+        for value in ("0", "-1", "invalid", "101"):
+            os.environ["DAILY_USER_LIMIT"] = value
+            self.assertEqual(self.run_handler()[0], 503)
+        self.factory.assert_not_called()
+
+    def test_usage_store_failure_never_invokes_agent(self):
+        from botocore.exceptions import ReadTimeoutError
+        self.enable_usage()
+        self.database.transact_write_items.side_effect = ReadTimeoutError(endpoint_url="mock")
+        status, result = self.run_handler()
+        self.assertEqual(status, 503)
+        self.assertEqual(result["error"], "usage_unavailable")
+        self.client.invoke_agent_runtime.assert_not_called()
+        self.database.transact_write_items.assert_called_once()
+
+    def test_jst_midnight_changes_keys_without_ttl_deletion(self):
+        self.enable_usage()
+        self.api.reserve_daily_usage("test-owner", datetime(2026, 12, 15, 14, 59, 59, tzinfo=timezone.utc))
+        before = self.database.transact_write_items.call_args.kwargs
+        self.api.reserve_daily_usage("test-owner", datetime(2026, 12, 15, 15, 0, 0, tzinfo=timezone.utc))
+        after = self.database.transact_write_items.call_args.kwargs
+        self.assertEqual(before["TransactItems"][1]["Update"]["Key"]["pk"]["S"], "GLOBAL#2026-12-15")
+        self.assertEqual(after["TransactItems"][1]["Update"]["Key"]["pk"]["S"], "GLOBAL#2026-12-16")
+        self.assertNotIn("test-owner", before["TransactItems"][0]["Update"]["Key"]["pk"]["S"])
+        self.assertEqual(len(before["ClientRequestToken"]), 36)
+
+    def test_simultaneous_attempts_use_one_transaction_for_both_counters(self):
+        self.enable_usage()
+        def attempt(_):
+            try:
+                self.api.reserve_daily_usage("same-user")
+                return True
+            except self.api.DailyLimitReached:
+                return False
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            accepted = list(pool.map(attempt, range(40)))
+        self.assertEqual(sum(accepted), 10)
+        self.assertEqual(sorted(self.counts.values()), [10, 10])
+        for call in self.database.transact_write_items.call_args_list:
+            for item in call.kwargs["TransactItems"]:
+                update = item["Update"]
+                self.assertEqual(update["ConditionExpression"], "attribute_not_exists(#used) OR #used < :limit")
+                self.assertEqual(update["UpdateExpression"], "SET #used = if_not_exists(#used, :zero) + :one, #expiry = :expiry")
+
+    def test_upstream_failure_keeps_reserved_usage(self):
+        from botocore.exceptions import ClientError
+        self.enable_usage()
+        self.client.invoke_agent_runtime.side_effect = ClientError({"Error": {"Code": "AccessDeniedException"}}, "InvokeAgentRuntime")
+        self.assertEqual(self.run_handler()[0], 502)
+        self.assertEqual(sorted(self.counts.values()), [1, 1])
 
 
 if __name__ == "__main__":

@@ -82,6 +82,8 @@ const messages = {
     "ai.requestError": "回答を取得できませんでした。質問は入力欄に残っています。接続設定を確認してください。",
     "ai.forbiddenError": "このアカウントにはAIの利用が許可されていません。",
     "ai.answerLimited": "回答が長さの上限に達しました。必要なら質問を絞ってください。",
+    "ai.dailyUserLimit": "本日の利用回数の上限に達しました。日本時間の午前0時にリセットされます。",
+    "ai.dailyGlobalLimit": "本日のサイト全体の利用上限に達しました。日本時間の午前0時以降にお試しください。",
     "ai.disabledError": "AIはまだ無効です。Lambdaの設定後に接続テストをやり直してください。",
     "ai.timeoutError": "応答を確認できませんでした。生成が続いている可能性があるため、すぐに再送せず少し待ってください。",
     "ai.login": "Googleでログイン", "ai.logout": "ログアウト", "ai.test": "接続テスト",
@@ -123,6 +125,8 @@ const messages = {
     "ai.requestError": "Could not get an answer. Your question is still in the input field. Check the connection settings.",
     "ai.forbiddenError": "This account is not allowed to use the AI assistant.",
     "ai.answerLimited": "The response reached its length limit. Consider narrowing your question.",
+    "ai.dailyUserLimit": "You have reached today's usage limit. It resets at midnight Japan time.",
+    "ai.dailyGlobalLimit": "The site's daily usage limit has been reached. Try again after midnight Japan time.",
     "ai.disabledError": "AI is disabled. Configure Lambda, then test the connection again.",
     "ai.timeoutError": "Could not confirm the response. Generation may still be running. Wait before sending again.",
     "ai.login": "Sign in with Google", "ai.logout": "Sign out", "ai.test": "Test connection",
@@ -1488,6 +1492,7 @@ function renderAiReplyStatus() {
 function renderAiAuth() {
   const auth = window.ClambonAuth;
   const signedIn = auth.signedIn();
+  const quota = auth.quotaStatus?.();
   if (aiConnectionMessage === "ai.ready" && !auth.canAsk()) aiConnectionMessage = "";
   document.querySelector("#aiAuthStatus").textContent = !aiAuthReady ? msg("ai.checking") : aiAuthError ? msg(aiAuthError)
     : signedIn ? `${msg("ai.signedIn")}${aiAuthEmail ? ` · ${aiAuthEmail}` : ""}` : msg("ai.signedOut");
@@ -1501,7 +1506,9 @@ function renderAiAuth() {
   logout.hidden = !signedIn;
   login.disabled = logout.disabled = !aiAuthReady || aiAuthBusy || aiReplyPending;
   test.disabled = !aiAuthReady || aiAuthBusy || aiReplyPending || !signedIn;
-  document.querySelector("#aiConnectionStatus").textContent = aiConnectionMessage ? msg(aiConnectionMessage) : "";
+  document.querySelector("#aiConnectionStatus").textContent = quota
+    ? msg(quota.scope === "daily_user_limit" ? "ai.dailyUserLimit" : "ai.dailyGlobalLimit")
+    : aiConnectionMessage ? msg(aiConnectionMessage) : "";
   document.querySelector(".ai-demo-label").textContent = auth.canAsk() ? "Nova Lite" : msg("ai.demo");
   const notice = document.querySelector(".ai-notice");
   notice.dataset.i18n = auth.canAsk() ? "ai.liveNotice" : "ai.notice";
@@ -1615,6 +1622,7 @@ aiForm.addEventListener("submit", async (event) => {
     aiReplyStatus = result.stop_reason === "max_tokens" ? "ai.answerLimited" : "";
   } catch (error) {
     aiReplyStatus = ({ input: "ai.inputError", session: "ai.sessionError", forbidden: "ai.forbiddenError", throttled: "ai.throttledError",
+      daily_user_limit: "ai.dailyUserLimit", daily_global_limit: "ai.dailyGlobalLimit",
       disabled: "ai.disabledError", api: "ai.requestError" })[error.code] || "ai.timeoutError";
   } finally {
     aiReplyPending = false;
