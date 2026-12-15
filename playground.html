@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
     <title>Playground | Clambon</title>
     <link rel="icon" type="image/png" href="./assets/clambon-icon.png">
     <link rel="stylesheet" href="./styles.css">
@@ -105,6 +106,51 @@
               </div>
             </section>
           </div>
+          <div class="pane-slot ai-pane-slot" data-slot="ai">
+            <section class="ai-panel movable-pane" data-pane="ai" id="aiPanel" aria-labelledby="aiTitle">
+              <div class="ai-header pane-drag-handle" title="ドラッグで移動">
+                <div>
+                  <h2 id="aiTitle" data-i18n="ai.title">AIに相談</h2>
+                </div>
+                <span class="ai-demo-label" data-i18n="ai.demo">接続準備中</span>
+              </div>
+              <div class="ai-messages" id="aiMessages" role="log" aria-labelledby="aiTitle" aria-live="polite" aria-relevant="additions text">
+                <div class="ai-empty" id="aiEmpty">
+                  <p data-i18n="ai.welcome">コードについて、聞いてみよう。</p>
+                  <p class="ai-empty-description" data-i18n="ai.description">説明してほしいところや、困っていることをどうぞ。</p>
+                  <div class="ai-suggestions">
+                    <button type="button" data-ai-suggestion="ai.explain" data-i18n="ai.explain">このコードを説明して</button>
+                    <button type="button" data-ai-suggestion="ai.debug" data-i18n="ai.debug">エラーの原因を教えて</button>
+                    <button type="button" data-ai-suggestion="ai.next" data-i18n="ai.next">次に何を書けばいい？</button>
+                  </div>
+                </div>
+              </div>
+              <form class="ai-form" id="aiForm">
+                <div class="ai-auth">
+                  <p id="aiAuthStatus" role="status">ログイン状態を確認中…</p>
+                  <div class="ai-auth-actions">
+                    <button type="button" id="aiLoginButton" disabled>Googleでログイン</button>
+                    <button type="button" id="aiConnectionButton" disabled>接続テスト</button>
+                    <button type="button" id="aiLogoutButton" hidden>ログアウト</button>
+                  </div>
+                  <p id="aiConnectionStatus" role="status"></p>
+                </div>
+                <label class="ai-question-label" for="aiQuestion" data-i18n="ai.question">質問</label>
+                <div class="ai-composer">
+                  <textarea id="aiQuestion" rows="3" maxlength="4000" placeholder="コードについて質問する…"></textarea>
+                  <div class="ai-composer-actions">
+                    <label class="ai-attach"><input type="checkbox" id="aiAttachCode" checked><span data-i18n="ai.attach">コードを添付</span></label>
+                    <button id="aiSendButton" type="submit" disabled data-i18n="ai.send">送信</button>
+                  </div>
+                </div>
+                <div class="ai-form-footer">
+                  <span id="aiStatus" role="status"></span>
+                  <span data-i18n="ai.shortcut">⌘ / Ctrl + Enter で送信</span>
+                </div>
+                <p class="ai-notice" data-i18n="ai.notice">ログイン後、接続テストでAIが有効になると質問できます。</p>
+              </form>
+            </section>
+          </div>
         </section>
         <section class="extension-mode-screen" id="extensionModeMount" hidden></section>
       </main>
@@ -180,6 +226,7 @@
     <script src="./tutorial-data.js"></script>
     <script src="./lesson-data.js"></script>
     <script src="./lesson-ui.js"></script>
+    <script src="./clambon-auth.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>

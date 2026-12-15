@@ -45,6 +45,20 @@ const referenceTab = document.querySelector("#referenceTab");
 const lessonView = document.querySelector("#lessonView");
 const referenceView = document.querySelector("#referenceView");
 const tutorialProgress = document.querySelector("#tutorialProgress");
+const aiForm = document.querySelector("#aiForm");
+const aiQuestion = document.querySelector("#aiQuestion");
+const aiSendButton = document.querySelector("#aiSendButton");
+const aiMessages = document.querySelector("#aiMessages");
+const aiStatus = document.querySelector("#aiStatus");
+let aiReplyPending = false;
+let aiReplyStatus = "";
+let aiAuthReady = false;
+let aiAuthBusy = false;
+let aiAuthEmail = "";
+let aiAuthError = "";
+let aiConnectionMessage = "";
+const aiDraftKey = "clambon.oauth.draft.v1";
+const projectNameStorageKey = "clambon.web.project-name.v1";
 const outputLineLimit = 1000;
 const extensionStorageKey = "clambon.web.extensions.v1";
 const learningModeStorageKey = "clambon.web.learning-mode.v1";
@@ -60,6 +74,33 @@ const settingsOptions = {
 
 const messages = {
   ja: {
+    "ai.title": "AIに相談", "ai.demo": "接続準備中",
+    "ai.notice": "ログイン後、接続テストでAIが有効になると質問できます。",
+    "ai.liveNotice": "現在の質問と添付コードをAWSへ送信します。過去の会話は送信しません。",
+    "ai.answer": "AIの回答", "ai.testLabel": "接続テスト", "ai.ready": "AIに質問できます。",
+    "ai.inputError": "質問は4,000文字以内、添付コードは20,000文字以内にしてください。",
+    "ai.requestError": "回答を取得できませんでした。質問は入力欄に残っています。接続設定を確認してください。",
+    "ai.forbiddenError": "このアカウントにはAIの利用が許可されていません。",
+    "ai.answerLimited": "回答が長さの上限に達しました。必要なら質問を絞ってください。",
+    "ai.disabledError": "AIはまだ無効です。Lambdaの設定後に接続テストをやり直してください。",
+    "ai.timeoutError": "応答を確認できませんでした。生成が続いている可能性があるため、すぐに再送せず少し待ってください。",
+    "ai.login": "Googleでログイン", "ai.logout": "ログアウト", "ai.test": "接続テスト",
+    "ai.checking": "ログイン状態を確認中…", "ai.signedOut": "接続テストにはGoogleログインが必要です。",
+    "ai.signedIn": "ログイン済み", "ai.testing": "Lambdaとの接続を確認中…",
+    "ai.connected": "接続成功（固定文）：", "ai.authError": "ログインを完了できませんでした。もう一度ログインしてください。",
+    "ai.stateError": "ログイン開始時の情報を確認できませんでした。この画面のボタンからやり直してください。",
+    "ai.originError": "ログインはclambon.net、またはCognitoに登録したlocalhostで確認してください。",
+    "ai.networkError": "接続できませんでした。通信状況とAPI GatewayのCORS設定を確認してください。",
+    "ai.sessionError": "ログインの有効期限が切れたか、認証に失敗しました。もう一度ログインしてください。",
+    "ai.throttledError": "リクエストが集中しています。少し待って再度お試しください。",
+    "ai.apiError": "接続テストに失敗しました。API Gatewayの認可・統合設定を確認してください。",
+    "ai.welcome": "コードについて、聞いてみよう。",
+    "ai.description": "説明してほしいところや、困っていることをどうぞ。", "ai.shortcut": "⌘ / Ctrl + Enter で送信",
+    "ai.explain": "このコードを説明して", "ai.debug": "エラーの原因を教えて", "ai.next": "次に何を書けばいい？",
+    "ai.attach": "コードを添付", "ai.question": "質問", "ai.send": "送信",
+    "ai.placeholder": "コードについて質問する…",
+    "ai.waiting": "回答を準備中…", "ai.you": "あなた", "ai.code": "添付したコード",
+    "ai.sample": "サンプル回答", "ai.reply": "質問を受け取りました。実際のAI接続後は、ここにコードの説明や修正案が表示されます。\n\nたとえば、実行結果と期待した動きを比べながら、分からない箇所を一緒に確認できます。",
     "settings.kicker": "Preferences", "settings.title": "Playgroundの設定", "settings.language": "表示言語",
     "settings.theme": "テーマ", "settings.themeSystem": "OSの設定に合わせる", "settings.themeLight": "ライト",
     "settings.themeDark": "ダーク", "settings.fontSize": "エディタの文字サイズ", "settings.tabSize": "Tab幅",
@@ -74,6 +115,33 @@ const messages = {
     settingsButton: "Playgroundの設定", close: "閉じる"
   },
   en: {
+    "ai.title": "Ask AI", "ai.demo": "Not connected",
+    "ai.notice": "Sign in and test the connection to enable AI questions.",
+    "ai.liveNotice": "Your current question and attached code are sent to AWS. Previous messages are not sent.",
+    "ai.answer": "AI response", "ai.testLabel": "Connection test", "ai.ready": "AI questions are enabled.",
+    "ai.inputError": "Use up to 4,000 characters for the question and 20,000 for attached code.",
+    "ai.requestError": "Could not get an answer. Your question is still in the input field. Check the connection settings.",
+    "ai.forbiddenError": "This account is not allowed to use the AI assistant.",
+    "ai.answerLimited": "The response reached its length limit. Consider narrowing your question.",
+    "ai.disabledError": "AI is disabled. Configure Lambda, then test the connection again.",
+    "ai.timeoutError": "Could not confirm the response. Generation may still be running. Wait before sending again.",
+    "ai.login": "Sign in with Google", "ai.logout": "Sign out", "ai.test": "Test connection",
+    "ai.checking": "Checking sign-in…", "ai.signedOut": "Sign in with Google to test the connection.",
+    "ai.signedIn": "Signed in", "ai.testing": "Testing the Lambda connection…",
+    "ai.connected": "Connected (fixed response): ", "ai.authError": "Sign-in could not be completed. Please try signing in again.",
+    "ai.stateError": "The sign-in request could not be verified. Start again using the button on this page.",
+    "ai.originError": "Use clambon.net or a localhost callback registered in Cognito to sign in.",
+    "ai.networkError": "Could not connect. Check your network and API Gateway CORS settings.",
+    "ai.sessionError": "The session expired or authentication failed. Please sign in again.",
+    "ai.throttledError": "Too many requests. Wait a moment and try again.",
+    "ai.apiError": "Connection test failed. Check API Gateway authorization and integration settings.",
+    "ai.welcome": "Ask a question about your code.",
+    "ai.description": "What would you like to understand or work through?", "ai.shortcut": "⌘ / Ctrl + Enter to send",
+    "ai.explain": "Explain this code", "ai.debug": "Help me understand this error", "ai.next": "What should I write next?",
+    "ai.attach": "Attach code", "ai.question": "Question", "ai.send": "Send",
+    "ai.placeholder": "Ask about your code…",
+    "ai.waiting": "Preparing a response…", "ai.you": "You", "ai.code": "Attached code",
+    "ai.sample": "Sample response", "ai.reply": "Your question was received. Once AI is connected, code explanations and suggested fixes will appear here.\n\nFor example, we can compare your output with the expected behavior and work through the parts you need help with.",
     "settings.kicker": "Preferences", "settings.title": "Playground settings", "settings.language": "Display language",
     "settings.theme": "Theme", "settings.themeSystem": "Use system setting", "settings.themeLight": "Light",
     "settings.themeDark": "Dark", "settings.fontSize": "Editor font size", "settings.tabSize": "Tab width",
@@ -701,6 +769,7 @@ async function loadCodeFromPc(file) {
       }
     }
     document.querySelector("#projectName").value = project.name;
+    saveProjectName();
     if (learningModeEnabled) setLearningMode(false);
     editor.value = project.source;
     updateEditorPresentation();
@@ -1276,6 +1345,9 @@ function localizeRecord(record) {
 function applyStaticLanguage() {
   document.documentElement.lang = playgroundSettings.language;
   document.querySelectorAll("[data-i18n]").forEach((node) => { node.textContent = msg(node.dataset.i18n); });
+  aiQuestion.placeholder = msg("ai.placeholder");
+  renderAiReplyStatus();
+  renderAiAuth();
   settingsButton.title = msg("settingsButton");
   settingsButton.setAttribute("aria-label", msg("settingsButton"));
   settingsCloseButton.title = msg("close");
@@ -1379,6 +1451,179 @@ function handleEditorIndent(event) {
   }
   editor.dispatchEvent(new Event("input", { bubbles: true }));
 }
+
+function appendAiMessage(role, content, code, labelKey = "ai.sample") {
+  const message = document.createElement("article");
+  message.className = `ai-message ai-message-${role}`;
+  const label = document.createElement("p");
+  label.className = "ai-message-label";
+  label.dataset.i18n = role === "user" ? "ai.you" : labelKey;
+  label.textContent = msg(label.dataset.i18n);
+  const body = document.createElement("p");
+  body.className = "ai-message-body";
+  body.textContent = content;
+  message.append(label, body);
+  if (code !== null) {
+    const attachment = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.dataset.i18n = "ai.code";
+    summary.textContent = msg("ai.code");
+    const preview = document.createElement("pre");
+    preview.textContent = code;
+    attachment.append(summary, preview);
+    message.append(attachment);
+  }
+  aiMessages.append(message);
+  aiMessages.scrollTop = aiMessages.scrollHeight;
+}
+
+function updateAiSendButton() {
+  aiSendButton.disabled = aiReplyPending || aiAuthBusy || !window.ClambonAuth.canAsk() || !aiQuestion.value.trim();
+}
+
+function renderAiReplyStatus() {
+  aiStatus.textContent = aiReplyPending ? msg("ai.waiting") : aiReplyStatus ? msg(aiReplyStatus) : "";
+}
+
+function renderAiAuth() {
+  const auth = window.ClambonAuth;
+  const signedIn = auth.signedIn();
+  if (aiConnectionMessage === "ai.ready" && !auth.canAsk()) aiConnectionMessage = "";
+  document.querySelector("#aiAuthStatus").textContent = !aiAuthReady ? msg("ai.checking") : aiAuthError ? msg(aiAuthError)
+    : signedIn ? `${msg("ai.signedIn")}${aiAuthEmail ? ` · ${aiAuthEmail}` : ""}` : msg("ai.signedOut");
+  const login = document.querySelector("#aiLoginButton");
+  const logout = document.querySelector("#aiLogoutButton");
+  const test = document.querySelector("#aiConnectionButton");
+  login.textContent = msg("ai.login");
+  logout.textContent = msg("ai.logout");
+  test.textContent = msg("ai.test");
+  login.hidden = signedIn;
+  logout.hidden = !signedIn;
+  login.disabled = logout.disabled = !aiAuthReady || aiAuthBusy || aiReplyPending;
+  test.disabled = !aiAuthReady || aiAuthBusy || aiReplyPending || !signedIn;
+  document.querySelector("#aiConnectionStatus").textContent = aiConnectionMessage ? msg(aiConnectionMessage) : "";
+  document.querySelector(".ai-demo-label").textContent = auth.canAsk() ? "Nova Lite" : msg("ai.demo");
+  const notice = document.querySelector(".ai-notice");
+  notice.dataset.i18n = auth.canAsk() ? "ai.liveNotice" : "ai.notice";
+  notice.textContent = msg(notice.dataset.i18n);
+  updateAiSendButton();
+}
+
+function saveProjectName() {
+  try {
+    localStorage.setItem(projectNameStorageKey, JSON.stringify(document.querySelector("#projectName").value));
+  } catch (_) { /* The OAuth draft still preserves the name if local storage is blocked. */ }
+}
+
+function restoreProjectName() {
+  try {
+    const name = JSON.parse(localStorage.getItem(projectNameStorageKey) || "null");
+    if (typeof name === "string") document.querySelector("#projectName").value = name;
+  } catch (_) { /* Keep the default name if there is no readable saved name. */ }
+}
+
+document.querySelector("#projectName").addEventListener("input", saveProjectName);
+
+function saveAiLoginDraft() {
+  saveProjectName();
+  window.ClambonLearning.saveEditor();
+  sessionStorage.setItem(aiDraftKey, JSON.stringify({ source: editor.value, question: aiQuestion.value,
+    projectName: document.querySelector("#projectName").value,
+    attach: document.querySelector("#aiAttachCode").checked, savedAt: Date.now() }));
+}
+
+function restoreAiLoginDraft() {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(aiDraftKey) || "null");
+    sessionStorage.removeItem(aiDraftKey);
+    if (!draft || !Number.isFinite(draft.savedAt) || Date.now() - draft.savedAt > 600000 || draft.savedAt > Date.now()) return;
+    if (typeof draft.source === "string") editor.value = draft.source;
+    if (typeof draft.question === "string") aiQuestion.value = draft.question.slice(0, 4000);
+    if (typeof draft.projectName === "string") document.querySelector("#projectName").value = draft.projectName;
+    saveProjectName();
+    document.querySelector("#aiAttachCode").checked = draft.attach === true;
+  } catch (_) { /* Keep the existing editor when storage is unavailable. */ }
+}
+
+async function navigateAiAuth(action) {
+  aiAuthBusy = true;
+  aiAuthError = "";
+  renderAiAuth();
+  try {
+    saveAiLoginDraft();
+    await window.ClambonAuth[action]();
+  } catch (error) {
+    aiAuthBusy = false;
+    aiAuthError = error.code === "origin" ? "ai.originError" : "ai.authError";
+    renderAiAuth();
+  }
+}
+document.querySelector("#aiLoginButton").addEventListener("click", () => navigateAiAuth("login"));
+document.querySelector("#aiLogoutButton").addEventListener("click", () => navigateAiAuth("logout"));
+document.querySelector("#aiConnectionButton").addEventListener("click", async () => {
+  if (aiAuthBusy || !window.ClambonAuth.signedIn()) return;
+  aiAuthBusy = true;
+  aiAuthError = "";
+  aiConnectionMessage = "ai.testing";
+  renderAiAuth();
+  try {
+    const answer = await window.ClambonAuth.testConnection();
+    document.querySelector("#aiEmpty").hidden = true;
+    appendAiMessage("assistant", `${msg("ai.connected")}${answer}`, null, "ai.testLabel");
+    aiConnectionMessage = window.ClambonAuth.canAsk() ? "ai.ready" : "ai.disabledError";
+  } catch (error) {
+    aiConnectionMessage = ({ session: "ai.sessionError", forbidden: "ai.forbiddenError", throttled: "ai.throttledError", api: "ai.apiError" })[error.code] || "ai.networkError";
+  } finally { aiAuthBusy = false; renderAiAuth(); }
+});
+
+aiQuestion.addEventListener("input", updateAiSendButton);
+aiQuestion.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.isComposing) {
+    event.preventDefault();
+    aiForm.requestSubmit();
+  }
+});
+document.querySelectorAll("[data-ai-suggestion]").forEach((button) => {
+  button.addEventListener("click", () => {
+    aiQuestion.value = msg(button.dataset.aiSuggestion);
+    updateAiSendButton();
+    aiQuestion.focus();
+  });
+});
+aiForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const question = aiQuestion.value.trim();
+  if (aiReplyPending || aiAuthBusy || !question) return;
+  if (!window.ClambonAuth.canAsk()) { renderAiAuth(); return; }
+  const code = document.querySelector("#aiAttachCode").checked ? editor.value : null;
+  if (question.length > 4000 || (code !== null && code.length > 20000)) {
+    aiReplyStatus = "ai.inputError";
+    renderAiReplyStatus();
+    return;
+  }
+  document.querySelector("#aiEmpty").hidden = true;
+  appendAiMessage("user", question, code);
+  aiReplyPending = true;
+  aiReplyStatus = "";
+  aiQuestion.disabled = true;
+  renderAiReplyStatus();
+  renderAiAuth();
+  try {
+    const result = await window.ClambonAuth.ask(question, code);
+    appendAiMessage("assistant", result.answer, null, "ai.answer");
+    aiQuestion.value = "";
+    aiReplyStatus = result.stop_reason === "max_tokens" ? "ai.answerLimited" : "";
+  } catch (error) {
+    aiReplyStatus = ({ input: "ai.inputError", session: "ai.sessionError", forbidden: "ai.forbiddenError", throttled: "ai.throttledError",
+      disabled: "ai.disabledError", api: "ai.requestError" })[error.code] || "ai.timeoutError";
+  } finally {
+    aiReplyPending = false;
+    aiQuestion.disabled = false;
+    renderAiReplyStatus();
+    renderAiAuth();
+    aiQuestion.focus();
+  }
+});
 
 function sendExtensionInput() {
   if (!engineWorker) return;
@@ -1601,13 +1846,24 @@ window.ClambonLearning.restoreProduction();
 rebuildSyntaxHighlighting();
 updateEditorPresentation();
 setLearningMode(learningModeEnabled, false);
+restoreProjectName();
+restoreAiLoginDraft();
+updateEditorPresentation();
+updateAiSendButton();
 applySettings({ persist: false });
+window.ClambonAuth.initialize().then(result => {
+  aiAuthReady = true;
+  aiAuthEmail = result.email;
+  aiAuthError = result.error === "state" ? "ai.stateError" : result.error ? "ai.authError" : "";
+  renderAiAuth();
+});
+window.setInterval(renderAiAuth, 30000);
 createEngineWorker();
 restoreExtensions();
 
 
 editor.addEventListener("input", () => { updateEditorPresentation(); window.ClambonLearning.onEdit(); });
-window.addEventListener("pagehide", () => window.ClambonLearning.saveEditor());
+window.addEventListener("pagehide", () => { saveProjectName(); window.ClambonLearning.saveEditor(); });
 editor.addEventListener("keydown", handleEditorIndent);
 editor.addEventListener("scroll", () => {
   lineNumbers.scrollTop = editor.scrollTop;
