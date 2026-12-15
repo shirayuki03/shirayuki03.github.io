@@ -10,10 +10,12 @@ function setup(href = 'https://clambon.net/playground.html', initial = {}) {
   const storage = new Map(Object.entries(initial));
   const calls = [];
   const replies = [];
+  const clock = { now: Date.now() };
+  class TestDate extends Date { static now() { return clock.now; } }
   const location = { href, assign(value) { this.assigned = value; } };
   const history = { replaceState(_, __, path) { this.path = path; } };
   const window = { location, history };
-  const context = { window, URL, URLSearchParams, TextEncoder, Uint8Array, AbortController,
+  const context = { window, URL, URLSearchParams, TextEncoder, Uint8Array, AbortController, Date: TestDate,
     crypto: webcrypto, btoa: value => Buffer.from(value, 'binary').toString('base64'), setTimeout, clearTimeout,
     sessionStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
     async fetch(url, options) {
@@ -24,7 +26,7 @@ function setup(href = 'https://clambon.net/playground.html', initial = {}) {
     }
   };
   vm.runInNewContext(source, context);
-  return { auth: window.ClambonAuth, storage, calls, replies, location, history };
+  return { auth: window.ClambonAuth, storage, calls, replies, location, history, clock };
 }
 async function callbackSetup() {
   const env = setup();
@@ -164,3 +166,27 @@ test('a failed connection recheck revokes previous AI readiness', async () => {
   await assert.rejects(env.auth.ask('Explain', null), { code: 'session' });
   assert.equal(env.calls.length, before);
 });
+
+for (const scope of ['daily_user_limit', 'daily_global_limit']) {
+  test(`${scope} blocks sends through rechecks and expires at the server reset time`, async () => {
+    const env = await callbackSetup();
+    await env.auth.initialize();
+    const connected = { status: 200, body: { answer: 'connected', is_sample: true, ai_enabled: true } };
+    env.replies.push(connected);
+    await env.auth.testConnection();
+    const resetAt = env.clock.now + 60000;
+    env.replies.push({ status: 429, body: { error: scope, reset_at: new Date(resetAt).toISOString() } });
+    await assert.rejects(env.auth.ask('Explain', null), { code: scope });
+    assert.equal(env.auth.canAsk(), false);
+    assert.equal(env.auth.quotaStatus().scope, scope);
+    const before = env.calls.length;
+    await assert.rejects(env.auth.ask('Explain', null));
+    assert.equal(env.calls.length, before);
+    env.replies.push(connected);
+    await env.auth.testConnection();
+    assert.equal(env.auth.canAsk(), false);
+    env.clock.now = resetAt;
+    assert.equal(env.auth.quotaStatus(), null);
+    assert.equal(env.auth.canAsk(), true);
+  });
+}

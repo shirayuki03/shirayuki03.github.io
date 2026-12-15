@@ -156,3 +156,20 @@ test('expired OAuth draft does not erase a saved project name', () => {
   env.run('restoreProjectName(); restoreAiLoginDraft()');
   assert.equal(env.node('#projectName').value, 'Keep this name');
 });
+
+for (const [scope, message] of [['daily_user_limit', 'ai.dailyUserLimit'], ['daily_global_limit', 'ai.dailyGlobalLimit']]) {
+  test(`${scope} preserves the draft, explains the limit and disables further sends`, async () => {
+    const env = setup();
+    env.auth.ask = async () => {
+      env.auth.quotaStatus = () => ({ scope, resetAt: Date.now() + 60000 });
+      env.auth.canAsk = () => false;
+      throw Object.assign(Error(), { code: scope });
+    };
+    env.node('#aiQuestion').value = 'Keep my question';
+    await env.node('#aiForm').trigger('submit');
+    assert.equal(env.node('#aiQuestion').value, 'Keep my question');
+    assert.equal(env.node('#aiStatus').textContent, message);
+    assert.equal(env.node('#aiConnectionStatus').textContent, message);
+    assert.equal(env.node('#aiSendButton').disabled, true);
+  });
+}

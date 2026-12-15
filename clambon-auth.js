@@ -10,6 +10,7 @@ window.ClambonAuth = (() => {
   const sessionKey = "clambon.oauth.session.v1";
   let session = null;
   let aiReady = false;
+  let dailyQuota = null;
   const failure = code => Object.assign(new Error(code), { code });
   const redirectUri = () => {
     const url = new URL(window.location.href);
@@ -32,6 +33,7 @@ window.ClambonAuth = (() => {
   function clear() {
     session = null;
     aiReady = false;
+    dailyQuota = null;
     try { sessionStorage.removeItem(sessionKey); } catch (_) { /* Storage may be blocked. */ }
   }
   function signedIn() {
@@ -126,7 +128,8 @@ window.ClambonAuth = (() => {
     aiReady = result.ai_enabled === true;
     return result.answer;
   }
-  const canAsk = () => signedIn() && aiReady;
+  const quotaStatus = () => dailyQuota && dailyQuota.resetAt > Date.now() ? { ...dailyQuota } : null;
+  const canAsk = () => signedIn() && aiReady && !quotaStatus();
   async function ask(question, code) {
     if (!canAsk()) throw failure("session");
     if (typeof question !== "string" || !question.trim() || question.length > 4000 ||
@@ -136,7 +139,17 @@ window.ClambonAuth = (() => {
       body: JSON.stringify({ question: question.trim(), code: code || "" }) }, 29000);
     if (response.status === 401) { clear(); throw failure("session"); }
     if (response.status === 403) { aiReady = false; throw failure("forbidden"); }
-    if (response.status === 429) throw failure("throttled");
+    if (response.status === 429) {
+      let problem;
+      try { problem = await response.json(); } catch (_) { /* A gateway throttle may have no JSON body. */ }
+      if (["daily_user_limit", "daily_global_limit"].includes(problem?.error)) {
+        const resetAt = Date.parse(problem.reset_at);
+        dailyQuota = { scope: problem.error, resetAt: Number.isFinite(resetAt) && resetAt > Date.now()
+          && resetAt < Date.now() + 172800000 ? resetAt : Date.now() + 60000 };
+        throw failure(problem.error);
+      }
+      throw failure("throttled");
+    }
     if (response.status === 503) { aiReady = false; throw failure("disabled"); }
     if (response.status === 504) throw failure("timeout");
     if (!response.ok) throw failure("api");
@@ -145,5 +158,5 @@ window.ClambonAuth = (() => {
         typeof result.answer !== "string" || !result.answer.trim() || result.answer.length > 20000) throw failure("api");
     return result;
   }
-  return Object.freeze({ initialize, login, logout, testConnection, signedIn, canAsk, ask });
+  return Object.freeze({ initialize, login, logout, testConnection, signedIn, canAsk, ask, quotaStatus });
 })();
